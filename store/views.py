@@ -97,6 +97,7 @@ class CartView(View):
             qty = max(int(request.POST.get("quantity", 1)), 1)
             qty = min(qty, product.stock_quantity)
             cart.add(product, qty)
+            messages.success(request, f"{product.title} added to cart.")
             return redirect("store:product_detail", slug=product.slug)
 
         elif action == "save":
@@ -112,6 +113,7 @@ class CartView(View):
                     if product_id_str in cart.cart:
                         cart.cart[product_id_str]["quantity"] = new_qty
             cart.save()
+            messages.success(request, "Cart updated.")
 
         elif action == "purchase":
             return redirect("store:checkout")
@@ -217,11 +219,12 @@ class CheckoutView(View):
 
         cart.clear()
 
-        return redirect("store:order_confirmation", pk=order.pk)
+        return redirect("store:order_confirmation", token=order.token)
 
 
 class OrderConfirmationView(DetailView):
     model = Order
-    # tell me if i should change the name
     template_name = "store/order_confirmation.html"
     context_object_name = "order"
+    slug_field= "token"
+    slug_url_kwarg = "token"

@@ -1,4 +1,5 @@
 {% extends 'store/base.html' %}
+{% load money %}
 
 {% block title %}
   Product List
@@ -21,7 +22,7 @@
           {% endif %}
           <div class="card-body">
             <h5 class="card-title">{{ product.title }}</h5> {# ← field is 'title', not 'name' #}
-            <p class="card-text">${{ product.price }}</p>
+            <p class="card-text">{{ product.price|money }}</p>
             <a href="{{ product.get_absolute_url }}" class="stretched-link">View</a>
           </div>
         </div>

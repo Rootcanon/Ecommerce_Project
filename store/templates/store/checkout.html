@@ -1,4 +1,5 @@
 {% extends 'store/base.html' %}
+{% load money %}
 
 {% block title %}
   Checkout
@@ -33,27 +34,24 @@
           <!-- Quantity: number input per your design -->
           <td>{{ item.quantity }}</td>
           <!-- Price per unit -->
-          <td>${{ item.price }}</td>
+          <td>{{ item.price|money }}</td>
           <!-- Line total -->
-          <td>${{ item.total }}</td>
+          <td>{{ item.total|money }}</td>
         </tr>
       {% endfor %}
     </tbody>
   </table>
-  <h4>Total: {{ total_price }}$</h4>
+  <h4>Total: {{ total_price|money }}</h4>
 
   <form method="post" action="{% url 'store:checkout' %}">
     {% csrf_token %}
-    <label for="email">Email:</label>
-    {% if request.user.is_authenticated %}
-      <input type="email" name="email" value="{{ request.user.email }}" required />
-    {% else %}
-      <input type="email" name="email" id="email" required />
-    {% endif %}
-    <label for="shipping_address">Shipping Address</label>
-    <textarea name="shipping_address" id="shipping_address" required></textarea>
+    <label for="email" class="form-label">Email:</label>
+    <input type="email" name="email" id="email" class="form-control" value="{{ request.user.email|default:'' }}" required />
 
-    <button type="submit">Place Order</button>
+    <label class="form-label" for="shipping_address">Shipping Address</label>
+    <textarea name="shipping_address" id="shipping_address" class="form-control" rows="3" required></textarea>
+
+    <button type="submit" class="btn btn-primary">Place Order</button>
   </form>
 
   <a class="btn btn-outline-secondary" href="{% url 'store:cart_detail' %}">← Back to cart</a>

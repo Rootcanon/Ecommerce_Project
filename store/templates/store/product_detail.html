@@ -1,4 +1,5 @@
 {% extends 'store/base.html' %}
+{% load money %}
 
 {% block title %}
   {{ product.title }}
@@ -24,7 +25,7 @@
     </div>
     <div class="col-md-6">
       <h1>{{ product.title }}</h1>
-      <p class="fs-4 text-primary">${{ product.price }}</p>
+      <p class="fs-4 text-primary">{{ product.price|money }}</p>
       <p>
         Stock: {{ product.stock_quantity }} {% if product.stock_quantity > 0 %}
           In stock

@@ -1,0 +1,20 @@
+/* Store-wide tweaks. Linked after Bootstrap so these rules win. */
+
+.navbar-brand {
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.cart-count {
+  font-weight: 600;
+}
+
+/* Vertically centre every table cell (thumbnails next to text). */
+.table > :not(caption) > * > * {
+  vertical-align: middle;
+}
+
+/* Cart quantity inputs: narrow, but still Bootstrap-styled. */
+.qty-input {
+  max-width: 80px;
+}

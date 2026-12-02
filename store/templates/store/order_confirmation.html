@@ -1,4 +1,5 @@
 {% extends 'store/base.html' %}
+{% load money %}
 
 {% block title %}
   Order Confirmation
@@ -8,12 +9,10 @@
   <h1>Thank you for your order!</h1>
 
   <h2>Order No. {{ order.pk }}</h2>
-  <h3>{{ order.get_state_display }} | Total: {{ order.total }} | Dated: {{ order.created_at|date:'M j, Y H:i' }}</h3>
+  <h3>{{ order.get_state_display }} | Total: {{ order.total|money }} | Dated: {{ order.created_at|date:'M j, Y H:i' }}</h3>
   <h3>Shipping address: {{ order.shipping_address }}</h3>
 
-  <br />
-
-  <table class="table table-hover align-middle">
+  <table class="table table-hover align-middle mt-3">
     <thead class="table-light">
       <tr>
         <th scope="col">Product</th>
@@ -41,11 +40,18 @@
           <!-- Quantity: number input per your design -->
           <td>{{ item.quantity }}</td>
           <!-- Price per unit -->
-          <td>${{ item.unit_price }}</td>
+          <td>{{ item.unit_price|money }}</td>
           <!-- Line total -->
-          <td>${{ item.line_total }}</td>
+          <td>{{ item.line_total|money }}</td>
         </tr>
       {% endfor %}
     </tbody>
   </table>
+
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    <a class="btn btn-primary" href="{% url 'store:product_list' %}">Continue shopping</a>
+    {% if user.is_authenticated %}
+      <a class="btn btn-outline-secondary" href="{% url 'accounts:order_list' %}">My orders</a>
+    {% endif %}
+  </div>
 {% endblock %}

@@ -1,4 +1,5 @@
 {% extends 'store/base.html' %}
+{% load money %}
 
 {% block title %}
   Order History
@@ -6,16 +7,15 @@
 
 {% block content %}
   <h2>My Orders</h2>
-  <br />
 
   {% if orders %}
-    <table class="table table-hover align-middle">
-      <thead>
+    <table class="table table-hover align-middle mt-3">
+      <thead class="table-light">
         <tr>
           <th>Order</th>
           <th>Date</th>
           <th>Status</th>
-          <th>Total</th>
+          <th class="text-end">Total</th>
         </tr>
       </thead>
       <tbody>
@@ -26,7 +26,7 @@
             </td>
             <td>{{ order.created_at|date:'M d, Y H:i' }}</td>
             <td>{{ order.get_state_display }}</td>
-            <td>${{ order.total }}</td>
+            <td class="text-end">{{ order.total|money }}</td>
           </tr>
         {% endfor %}
       </tbody>

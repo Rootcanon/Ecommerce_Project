@@ -1,4 +1,5 @@
 {% extends 'store/base.html' %}
+{% load money %}
 
 {% block title %}
   Cart
@@ -16,7 +17,7 @@
       <form method="post" action="{% url 'store:cart_detail' %}">
         {% csrf_token %}
         <!-- Hidden default submit button: Enter key in qty inputs triggers THIS (Save), not Remove -->
-        <button type="submit" name="action" value="save" class="d-none" style="position: absolute; left: -9999px;"></button>
+        <button type="submit" name="action" value="save" class="js-save d-none" style="position: absolute; left: -9999px;"></button>
         <table class="table table-hover align-middle">
           <thead class="table-light">
             <tr>
@@ -45,12 +46,12 @@
                 </td>
                 <!-- Quantity: number input per your design -->
                 <td>
-                  <input type="number" name="qty_{{ item.product.pk }}" value="{{ item.quantity }}" min="1" max="{{ item.product.stock_quantity }}" class="form-control d-inline-block w-auto" style="max-width: 70px;" />
+                  <input type="number" name="qty_{{ item.product.pk }}" value="{{ item.quantity }}" data-original="{{ item.quantity }}" min="1" max="{{ item.product.stock_quantity }}" class="js-qty qty-input form-control d-inline-block w-auto" />
                 </td>
                 <!-- Price per unit -->
-                <td>${{ item.price }}</td>
+                <td>{{ item.price|money }}</td>
                 <!-- Line total -->
-                <td>${{ item.total }}</td>
+                <td>{{ item.total|money }}</td>
                 <!-- Individual remove button (inside main form, triggered on click only) -->
                 <td>
                   <button type="submit" name="remove" value="{{ item.product.pk }}" class="btn btn-outline-danger btn-sm">Remove</button>
@@ -63,16 +64,69 @@
         <div class="d-flex justify-content-end mb-4">
           <div class="text-end">
             <span class="text-muted">Total:</span>
-            <strong class="fs-5">${{ total_price }}</strong>
+            <strong class="fs-5">{{ total_price|money }}</strong>
           </div>
         </div>
         <!-- Action buttons: Save / Reset / Purchase -->
         <div class="d-flex gap-2 justify-content-end">
-          <button type="submit" name="action" value="save" class="btn btn-outline-secondary">Save changes</button>
-          <button type="button" class="btn btn-outline-secondary" disabled>Reset</button>
-          <button type="submit" name="action" value="purchase" class="btn btn-success">Proceed to Purchase</button>
+          <button type="submit" name="action" value="save" class="js-save btn btn-outline-secondary" disabled>Save changes</button>
+          <button type="button" class="js-reset btn btn-outline-secondary" disabled>Reset</button>
+          <button type="submit" name="action" value="purchase" class="js-purchase btn btn-success">Proceed to Purchase</button>
         </div>
       </form>
     {% endif %}
   </div>
+{% endblock %}
+
+{% block extra_js %}
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      const inputs = Array.from(document.querySelectorAll('.js-qty'));
+      if (!inputs.length) return;
+
+      const saveButtons = Array.from(document.querySelectorAll('.js-save'));
+      const resetButton = document.querySelector('.js-reset');
+      const purchaseButton = document.querySelector('.js-purchase');
+
+      // Snapshot the server-rendered quantities so Reset has a source of truth.
+      const originals = new Map();
+      inputs.forEach(function (input) {
+        originals.set(input, input.dataset.original || input.value);
+      });
+
+      function hasChanges() {
+        return inputs.some(function (input) {
+          return input.value !== originals.get(input);
+        });
+      }
+
+      function sync() {
+        const dirty = hasChanges();
+
+        saveButtons.forEach(function (button) {
+          button.disabled = !dirty;
+        });
+        if (resetButton) resetButton.disabled = !dirty;
+
+        // Purchase is only valid against *saved* quantities, so it stays
+        // disabled while there are unsaved edits.
+        if (purchaseButton) purchaseButton.disabled = dirty;
+      }
+
+      inputs.forEach(function (input) {
+        input.addEventListener('input', sync);
+      });
+
+      if (resetButton) {
+        resetButton.addEventListener('click', function () {
+          inputs.forEach(function (input) {
+            input.value = originals.get(input);
+          });
+          sync();
+        });
+      }
+
+      sync();
+    });
+  </script>
 {% endblock %}
