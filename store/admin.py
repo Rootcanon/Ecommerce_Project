@@ -1,5 +1,7 @@
 from django.contrib import admin
 from django.utils.html import format_html
+from django.db.models import F
+from django.utils import timezone
 
 from .models import Category, Product, ProductImage, Order, OrderItem
 # Register your models here.
@@ -41,7 +43,7 @@ class ProductImageInline(admin.TabularInline):
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     list_display = (
-        "title", "price", "stock_quantity", "is_active",
+        "title", "price", "stock_quantity", "stock_status", "is_active",
         "category", "created_at", "image_thumbnail",
     )
     list_filter = ("is_active", "category", "created_at")
@@ -51,22 +53,21 @@ class ProductAdmin(admin.ModelAdmin):
     inlines = [ProductImageInline]
     actions = ["mark_active", "mark_inactive", "increase_stock"]
 
+    @admin.action(description="Mark selected products as active")
     def mark_active(self, request, queryset):
         updated = queryset.update(is_active=True)
         self.message_user(request, f"{updated} product(s) marked as active")
-    mark_active.short_description = "Mark selected products as active"
 
+    @admin.action(description="Mark selected products as inactive")
     def mark_inactive(self, request, queryset):
         updated = queryset.update(is_active=False)
         self.message_user(request, f"{updated} product(s) marked as inactive")
-    mark_inactive.short_description = "Mark selected products as inactive"
 
+    @admin.action(description="Increase stock by 10")
     def increase_stock(self, request, queryset):
-        for product in queryset:
-            product.stock_quantity += 10
-            product.save(update_fields=["stock_quantity"])
-        self.message_user(request, f"Added 10 units to each selected product")
-    increase_stock.short_description = "Increase stock by 10 for selected products"
+        updated = queryset.update(stock_quantity=F(
+            "stock_quantity") + 10, updated_at=timezone.now())
+        self.message_user(request, f"Added 10 units to {updated} product(s)")
 
     def image_thumbnail(self, obj):
         img = obj.primary_image()
@@ -77,6 +78,14 @@ class ProductAdmin(admin.ModelAdmin):
             )
         return "No image"
     image_thumbnail.short_description = "Preview"
+
+    @admin.display(description="Stock status", ordering="stock_quantity")
+    def stock_status(self, obj):
+        if obj.stock_quantity == 0:
+            return "Out of stock"
+        if obj.stock_quantity <= 5:
+            return "Low"
+        return "In stock"
 
 
 class OrderItemInline(admin.TabularInline):
