@@ -112,6 +112,10 @@ class ProductImage(models.Model):
 
 
 class Order(models.Model):
+    class PaymentMethod(models.TextChoices):
+        COD = "cod", "Cash on delivery"
+        CARD = "card", "Card (test stub)"
+
     class Status(models.TextChoices):
         PENDING = "p", "Pending"
         PAID = "P", "Paid"
@@ -126,6 +130,11 @@ class Order(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     total = models.DecimalField(max_digits=10, decimal_places=2)
     shipping_address = models.TextField()
+    payment_method = models.CharField(
+        max_length=10,
+        choices=PaymentMethod.choices,
+        default=PaymentMethod.COD,
+    )
     token = models.UUIDField(default=uuid.uuid4, editable=False)
 
     class Meta:

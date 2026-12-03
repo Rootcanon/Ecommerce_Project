@@ -152,6 +152,7 @@ class CheckoutView(View):
             "cart_items": cart_items,
             "total_price": cart.get_total_price(),
             "item_count": cart.get_item_count(),
+            "payment_methods": Order.PaymentMethod.choices,
         })
 
     def post(self, request):
@@ -161,9 +162,15 @@ class CheckoutView(View):
 
         email = request.POST.get("email", "").strip()
         shipping_address = request.POST.get("shipping_address", "").strip()
+        payment_method = request.POST.get(
+            "payment_method", Order.PaymentMethod.COD)
 
         if not email or not shipping_address:
             messages.error(request, "Email and shipping address are required.")
+            return redirect("store:checkout")
+
+        if payment_method not in Order.PaymentMethod.values:
+            messages.error(request, "Choose a valid payment method.")
             return redirect("store:checkout")
 
         product_ids = [int(pid) for pid in cart.cart.keys()]
@@ -178,6 +185,7 @@ class CheckoutView(View):
         order = Order.objects.create(
             email=email,
             shipping_address=shipping_address,
+            payment_method=payment_method,
             total=cart.get_total_price(),
             user=request.user if request.user.is_authenticated else None,
         )

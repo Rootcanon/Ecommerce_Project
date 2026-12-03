@@ -48,6 +48,17 @@
     <label for="email" class="form-label">Email:</label>
     <input type="email" name="email" id="email" class="form-control" value="{{ request.user.email|default:'' }}" required />
 
+    <fieldset class="mb-3">
+      <legend class="form-label fs-6">Payment method</legend>
+      {% for value, label in payment_methods %}
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="payment_method" id="pay_{{ value }}" value="{{ value }}" {% if forloop.first %}checked{% endif %} />
+          <label class="form-check-label" for="pay_{{ value }}">{{ label }}</label>
+        </div>
+      {% endfor %}
+      <div class="form-text">Demo store — no real payment is processed.</div>
+    </fieldset>
+
     <label class="form-label" for="shipping_address">Shipping Address</label>
     <textarea name="shipping_address" id="shipping_address" class="form-control" rows="3" required></textarea>
 
