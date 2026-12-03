@@ -22,6 +22,11 @@ class ProductListView(ListView):
         # Only show active products
         return Product.objects.filter(is_active=True).select_related("category")
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["categories"] = Category.objects.all()
+        return context
+
 
 class CategoryProductListView(ProductListView):
     # ProductListView but with added category filter
@@ -226,5 +231,5 @@ class OrderConfirmationView(DetailView):
     model = Order
     template_name = "store/order_confirmation.html"
     context_object_name = "order"
-    slug_field= "token"
+    slug_field = "token"
     slug_url_kwarg = "token"

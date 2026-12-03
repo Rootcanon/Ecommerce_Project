@@ -13,6 +13,36 @@
       All Products
     {% endif %}
   </h1>
+
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <a class="btn btn-sm {% if not category %}
+        
+        btn-primary
+
+      {% else %}
+        
+        btn-outline-secondary
+
+      {% endif %}"
+      href="{% url 'store:product_list' %}">
+      All
+    </a>
+    {% for cat in categories %}
+      <a class="btn btn-sm {% if category == cat %}
+          
+          btn-primary
+
+        {% else %}
+          
+          btn-outline-secondary
+
+        {% endif %}"
+        href="{{ cat.get_absolute_url }}">
+        {{ cat.name }}
+      </a>
+    {% endfor %}
+  </div>
+
   <div class="row row-cols-1 row-cols-md-3 g-4">
     {% for product in products %}
       <div class="col">
@@ -23,6 +53,7 @@
           <div class="card-body">
             <h5 class="card-title">{{ product.title }}</h5> {# ← field is 'title', not 'name' #}
             <p class="card-text">{{ product.price|money }}</p>
+            <p class="card-text text-muted small mb-1">{{ product.category.name }}</p>
             <a href="{{ product.get_absolute_url }}" class="stretched-link">View</a>
           </div>
         </div>
