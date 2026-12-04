@@ -97,10 +97,10 @@ class OrderItemInline(admin.TabularInline):
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     list_display = (
-        "created_at", "user", "email", "state", "total", "shipping_address"
+        "created_at", "user", "email", "state", "payment_method", "total", "shipping_address"
     )
     list_filter = (
-        "state", "created_at",
+        "state", "payment_method","created_at",
     )
     list_per_page = 25
     inlines = [OrderItemInline]
