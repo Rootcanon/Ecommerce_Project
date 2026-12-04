@@ -227,7 +227,7 @@ class CheckoutView(View):
         send_mail(
             subject="Your order confirmation from My Store",
             message=message,
-            from_email="orders@yourstore.com",
+            from_email=None,
             recipient_list=[email])
 
         cart.clear()
