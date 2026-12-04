@@ -18,8 +18,9 @@ what is still missing.
   available stock.
 - **Accounts** — register, log in, log out, and a "My Orders" page that only ever
   shows the signed-in user's orders.
-- **Checkout** — collects an email and shipping address, re-checks stock, creates
-  the order and its line items, decrements stock, and clears the cart.
+- **Checkout** — collects an email, shipping address and payment method (cash on
+  delivery or a card stub), re-checks stock, creates the order and its line
+  items, decrements stock, and clears the cart.
 - **Confirmation** — an email is sent, and the receipt lives at an unguessable
   `/order/<uuid>/confirmation/` URL. Guests can open it without logging in, and
   nobody can enumerate other people's orders by counting IDs.
@@ -56,9 +57,22 @@ Two things worth knowing before the first run:
 
 - `db.sqlite3` and `media/` are gitignored, so a fresh clone starts with an empty
   database. Create the superuser, then add products through the admin.
-- Email uses Django's console backend, so order confirmations print to the
-  terminal instead of being delivered. Point `MAILERS` in
-  `ecommerce_project/settings.py` at an SMTP backend to send real mail.
+- Email defaults to Django's console backend, so order confirmations print to the
+  terminal instead of being delivered. To send real mail, set the environment
+  variables below before starting the server — setting `EMAIL_HOST` alone switches
+  `MAILERS` to SMTP; unset, the console backend is kept:
+
+  ```
+  EMAIL_HOST=smtp.example.com
+  EMAIL_PORT=587                 # default 587; STARTTLS only, 465 is not supported
+  EMAIL_HOST_USER=apikey
+  EMAIL_HOST_PASSWORD=secret
+  EMAIL_USE_TLS=1                # "0" disables STARTTLS
+  DEFAULT_FROM_EMAIL=orders@yourstore.com
+  ```
+
+  Nothing loads a `.env` file, so export these in your shell (or wire up
+  `django-environ` later). `DEFAULT_FROM_EMAIL` defaults to `orders@store.com`.
 
 ## How a purchase flows
 
@@ -108,7 +122,9 @@ accounts/
 - **ModelAdmin customization** — `list_display`, `list_editable`, `list_filter`,
   `search_fields`, inline editing of product images, and bulk actions written
   with `@admin.action` plus `queryset.update(stock_quantity=F("stock_quantity") + 10)`.
-- **Email** — `send_mail` from the checkout view, configured through `MAILERS`.
+- **Email** — `send_mail` from the checkout view, with `MAILERS["default"]`
+  switching between the console and SMTP backends based on `EMAIL_HOST`, and
+  `DEFAULT_FROM_EMAIL` supplying the sender.
 - **Template inheritance and custom tags** — one `base.html` with blocks for the
   title, content and page scripts, and a `{% money %}` filter that formats
   `Decimal` values as `$1,234.50` in one place instead of in every template.
@@ -127,8 +143,9 @@ roughly in priority order:
   and stock rules are the highest-value next step.
 - **Guest orders cannot be claimed** — an order placed before signing up stays
   unattached; there is no "attach this order to my account" flow.
-- **Payment is a stub** — no gateway and no payment method selection. The order
-  is created as `Pending` and moved along by hand in the admin.
+- **Payment is a stub** — cash on delivery and a card option are both recorded on
+  the order, but no gateway is contacted. Every order is created `Pending` and
+  moved along by hand in the admin.
 - **Not deployment-ready** — `SECRET_KEY` is in settings, `DEBUG = True`, no
   `ALLOWED_HOSTS`, no static file pipeline. That is the production-hardening
   milestone I have not done yet.
@@ -137,5 +154,5 @@ roughly in priority order:
 
 - Product variants (size, colour, SKU with per-variant stock)
 - Decimal money end to end, atomic checkout, tests
-- Production settings: secrets from the environment, `DEBUG = False`, real
-  email, static files served by the web server
+- Production settings: secrets from the environment, `DEBUG = False`, SMTP
+  credentials for a real provider, static files served by the web server
