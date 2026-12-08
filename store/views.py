@@ -199,6 +199,7 @@ class CheckoutView(View):
             OrderItem.objects.create(
                 order=order,
                 product=product,
+                product_title=product.title,
                 quantity=qty,
                 unit_price=product_price_from_cart
             )

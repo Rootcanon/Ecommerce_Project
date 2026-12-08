@@ -8,7 +8,7 @@
 {% block content %}
   <h1>Thank you for your order!</h1>
 
-  <h2>Order No. {{ order.pk }}</h2>
+  <h2>Order No. {{ order.token|stringformat:"s"|slice:":8" }}</h2>
   <h3>{{ order.get_state_display }} | Total: {{ order.total|money }} | Dated: {{ order.created_at|date:'M j, Y H:i' }}</h3>
   <h3>Shipping address: {{ order.shipping_address }}</h3>
   <h3>Payment: {{ order.get_payment_method_display }}</h3>
@@ -28,12 +28,16 @@
         <tr>
           <!-- Product title (links to detail page) -->
           <td>
-            <a href="{{ item.product.get_absolute_url }}" class="text-decoration-none">{{ item.product.title }}</a>
+            {% if item.product %}
+              <a href="{{ item.product.get_absolute_url }}" class="text-decoration-none">{{ item.product_title }}</a>
+            {% else %}
+              {{ item.product_title }}
+            {% endif %}
           </td>
           <!-- Thumbnail via primary_image() method -->
           <td>
-            {% if item.product.primary_image %}
-              <img src="{{ item.product.primary_image.image.url }}" alt="{{ item.product.title }}" width="60" height="60" style="object-fit: cover; border-radius: 4px;" />
+            {% if item.product and item.product.primary_image %}
+              <img src="{{ item.product.primary_image.image.url }}" alt="{{ item.product_title }}" width="60" height="60" style="object-fit: cover; border-radius: 4px;" />
             {% else %}
               <span class="text-muted fst-italic">No image</span>
             {% endif %}
@@ -44,6 +48,10 @@
           <td>{{ item.unit_price|money }}</td>
           <!-- Line total -->
           <td>{{ item.line_total|money }}</td>
+        </tr>
+      {% empty %}
+        <tr>
+          <td colspan="5" class="text-center text-muted">No lines on this order.</td>
         </tr>
       {% endfor %}
     </tbody>

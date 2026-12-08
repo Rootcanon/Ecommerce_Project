@@ -29,7 +29,7 @@
     <tbody>
       {% for item in order.orderitem_set.all %}
         <tr>
-          <td>{{ item.product.title }}</td>
+          <td>{{ item.product_title }}</td>
           <td>{{ item.quantity }}</td>
           <td class="text-end">{{ item.unit_price|money }}</td>
           <td class="text-end">{{ item.line_total|money }}</td>
