@@ -47,6 +47,9 @@
                 <!-- Quantity: number input per your design -->
                 <td>
                   <input type="number" name="qty_{{ item.product.pk }}" value="{{ item.quantity }}" data-original="{{ item.quantity }}" min="1" max="{{ item.product.stock_quantity }}" class="js-qty qty-input form-control d-inline-block w-auto" />
+                   {% if item.quantity > item.product.stock_quantity %}
+                    <div class="text-danger small">Only {{ item.product.stock_quantity }} left</div>
+                  {% endif %}
                 </td>
                 <!-- Price per unit -->
                 <td>{{ item.price|money }}</td>

@@ -56,27 +56,15 @@ class ProductDetailView(DetailView):
 class CartView(View):
     def get(self, request):
         cart = Cart(request)
+        items, invalid = cart.snapshot()
+        if invalid:
+            cart.prune(invalid)
+            messages.warning(
+                request, "Some items are no longer available and were removed.")
 
-    # Fetch all Product objects for items in the session cart
-        product_ids = [int(pid) for pid in cart.cart.keys()]
-        products = Product.objects.filter(pk__in=product_ids)
-
-    # Build list of dicts: {product, quantity, price, total}
-        cart_items = []
-        for product in products:
-            qty = cart.cart[str(product.pk)]["quantity"]
-            price = float(cart.cart[str(product.pk)]["price"])
-            cart_items.append({
-                "product": product,
-                "quantity": qty,
-                "price": price,
-                "total": qty * price,
-            })
-
-    # Render the cart on url:"store/cart_detail.html"
         return render(request, "store/cart_detail.html", {
-            "cart_items": cart_items,
-            "total_price": cart.get_total_price(),
+            "cart_items": items,
+            "total_price": sum((item["total"] for item in items), Decimal("0.00")),
             "item_count": cart.get_item_count(),
         })
 
@@ -84,9 +72,8 @@ class CartView(View):
         cart = Cart(request)
 
         if "remove" in request.POST:
-            product_id = request.POST.get("remove")
-            product = get_object_or_404(Product, pk=product_id)
-            cart.remove(product)
+            cart.remove(request.POST["remove"])
+            messages.success(request, "Item removed.")
             return redirect("store:cart_detail")
 
         action = request.POST.get("action")
@@ -95,33 +82,85 @@ class CartView(View):
             return redirect("store:cart_detail")
 
         if action == "add":
-            product_id = request.POST.get("product_id")
-            if not product_id:
+            product_id = request.POST.get("product_id", "")
+            if not product_id.isdigit():
+                messages.error(request, "That product is not available.")
                 return redirect("store:product_list")
-            product = get_object_or_404(Product, pk=product_id)
-            qty = max(int(request.POST.get("quantity", 1)), 1)
-            qty = min(qty, product.stock_quantity)
-            cart.add(product, qty)
-            messages.success(request, f"{product.title} added to cart.")
+
+            product = Product.objects.filter(
+                pk=product_id, is_active=True).first()
+            if product is None:
+                messages.error(request, "That product is not available.")
+                return redirect("store:product_list")
+
+            if product.stock_quantity <= 0:
+                messages.error(request, f"{product.title} is out of stock.")
+                return redirect("store:product_detail", slug=product.slug)
+
+            try:
+                quantity = int(request.POST.get("quantity", 1))
+            except (TypeError, ValueError):
+                messages.error(
+                    request, "Enter a whole number for the quantity.")
+                return redirect("store:product_detail", slug=product.slug)
+
+            if quantity < 1:
+                messages.error(request, "Enter a quantity of at least 1.")
+                return redirect("store:product_detail", slug=product.slug)
+            old_qty = cart.cart.get(str(product.pk), {}).get("quantity", 0)
+            new_qty = cart.add(product, max(quantity, 1))
+
+            if new_qty < old_qty + max(quantity, 1):
+                messages.warning(
+                    request,
+                    f"Only {new_qty} × {product.title} in your cart — "
+                    f"{product.stock_quantity} in stock.")
+            else:
+                messages.success(request, f"{product.title} added to cart.")
+
             return redirect("store:product_detail", slug=product.slug)
 
-        elif action == "save":
+        if action in ("save", "purchase"):
+            dropped = False
+            updated = False
+
             for key, value in request.POST.items():
-                if key.startswith("qty_"):
-                    product_pk = key.replace("qty_", "")
-                    new_qty = max(int(value), 1)
-                    target_product = get_object_or_404(Product, pk=product_pk)
-                    # cap at stock
-                    new_qty = min(new_qty, target_product.stock_quantity)
+                if not key.startswith("qty_"):
+                    continue
+                product_id = key[len("qty_"):]
+                if not product_id.isdigit():
+                    continue
+                product = Product.objects.filter(
+                    pk=product_id, is_active=True).first()
+                if product is None or product.stock_quantity <= 0:
+                    cart.remove(product_id)
+                    dropped = True
+                    continue
+                try:
+                    quantity = int(value)
+                except (TypeError, ValueError):
+                    continue
+                if quantity <= 0:
+                    cart.remove(product_id)
+                    dropped = True
+                    continue
+                if quantity > product.stock_quantity:
+                    messages.warning(
+                        request,
+                        f"Only {product.stock_quantity} × {product.title} available.")
+                    quantity = product.stock_quantity
+                cart.set_quantity(product_id, quantity)
+                updated = True
 
-                    product_id_str = str(target_product.pk)
-                    if product_id_str in cart.cart:
-                        cart.cart[product_id_str]["quantity"] = new_qty
-            cart.save()
-            messages.success(request, "Cart updated.")
+            if dropped:
+                messages.warning(request, "Unavailable items were removed.")
 
-        elif action == "purchase":
-            return redirect("store:checkout")
+            if action == "purchase":
+                return redirect("store:checkout")
+
+            if updated:
+                messages.success(request, "Cart updated.")
+            return redirect("store:cart_detail")
 
     # Redirect the url:"store:cart_detail"
         return redirect("store:cart_detail")
@@ -131,34 +170,23 @@ class CheckoutView(View):
 
     def get(self, request):
         cart = Cart(request)
-        if not cart.cart:
+        items, invalid = cart.snapshot()
+        if invalid:
+            cart.prune(invalid)
+            messages.warning(
+                request, "Some items are no longer available and were removed.")
+        if not items:
             return redirect("store:product_list")
 
-        product_ids = [int(pid) for pid in cart.cart.keys()]
-        products = Product.objects.filter(pk__in=product_ids)
-
-        cart_items = []
-        for product in products:
-            qty = cart.cart[str(product.pk)]["quantity"]
-            price = float(cart.cart[str(product.pk)]["price"])
-            cart_items.append({
-                "product": product,
-                "quantity": qty,
-                "price": price,
-                "total": qty * price,
-            })
-
         return render(request, "store/checkout.html", {
-            "cart_items": cart_items,
-            "total_price": cart.get_total_price(),
+            "cart_items": items,
+            "total_price": sum((item["total"] for item in items), Decimal("0.00")),
             "item_count": cart.get_item_count(),
             "payment_methods": Order.PaymentMethod.choices,
         })
 
     def post(self, request):
         cart = Cart(request)
-        if not cart.cart:
-            return redirect("store:product_list")
 
         email = request.POST.get("email", "").strip()
         shipping_address = request.POST.get("shipping_address", "").strip()
@@ -173,43 +201,54 @@ class CheckoutView(View):
             messages.error(request, "Choose a valid payment method.")
             return redirect("store:checkout")
 
-        product_ids = [int(pid) for pid in cart.cart.keys()]
-        products = Product.objects.filter(pk__in=product_ids)
-        for product in products:
-            qty = cart.cart[str(product.pk)]["quantity"]
-            if qty > product.stock_quantity:
+        items, invalid = cart.snapshot()
+        if invalid:
+            cart.prune(invalid)
+            messages.error(
+                request,
+                "Some items are no longer available and were removed. Review your cart.")
+            return redirect("store:cart_detail")
+
+        if not items:
+            messages.error(request, "Your cart is empty.")
+            return redirect("store:cart_detail")
+
+        for item in items:
+            product = item["product"]
+            if item["quantity"] > product.stock_quantity:
                 messages.error(
-                    request, f"Not enough stock for {product.title}. Available: {product.stock_quantity}.")
+                    request,
+                    f"Not enough stock for {product.title}. "
+                    f"Available: {product.stock_quantity}.")
                 return redirect("store:cart_detail")
+
+        total = sum((item["total"] for item in items), Decimal("0.00"))
 
         order = Order.objects.create(
             email=email,
             shipping_address=shipping_address,
             payment_method=payment_method,
-            total=cart.get_total_price(),
+            total=total,
             user=request.user if request.user.is_authenticated else None,
         )
 
-        order_items = []
-        for product in products:
-            product_price_from_cart = Decimal(
-                cart.cart[str(product.pk)]["price"])
-            qty = cart.cart[str(product.pk)]["quantity"]
-
+        order_lines = []
+        for item in items:
+            product = item["product"]
+            quantity = item["quantity"]
             OrderItem.objects.create(
                 order=order,
                 product=product,
                 product_title=product.title,
-                quantity=qty,
-                unit_price=product_price_from_cart
+                quantity=quantity,
+                unit_price=product.price,
             )
-            product.stock_quantity -= qty
+            product.stock_quantity -= quantity
             product.save(update_fields=["stock_quantity"])
+            order_lines.append(
+                f"- {product.title} x {quantity} @ {product.price}$")
 
-            line = f"- {product.title} x {qty} @ {product_price_from_cart}$"
-            order_items.append(line)
-
-        items_text = "\n".join(order_items)
+        items_text = "\n".join(order_lines)
         message = f"""
         Thank you for your order!
 

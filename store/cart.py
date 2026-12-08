@@ -1,56 +1,112 @@
+from decimal import Decimal
+from .models import Product
+
+
 class Cart:
     """Session-backed shopping cart.
 
-    Stores items as a dict in the Django session:
-        {"<product_pk>": {"product": title, "quantity": N, "price": "19.99"}, ...}
+    The session stores quantities only:
+        {"<product_pk>": {"quantity": N}, ...}
 
-    No model — works for anonymous users (no login required).
+    Titles and prices come from the database on every read, so the cart can
+    never show or charge a stale price, and a deleted/inactive product is
+    detected instead of silently ordered.
     """
 
+    SESSION_KEY = "cart"
+
     def __init__(self, request):
-        """Load the cart from the session, creating an empty one if it doesn't exist."""
         self.session = request.session
-        cart = self.session.get("cart")
+        cart = self.session.get(self.SESSION_KEY)
         if not cart:
-            cart = self.session["cart"] = {}
+            cart = self.session[self.SESSION_KEY] = {}
         self.cart = cart
 
     def add(self, product, quantity=1):
-        """Add a product (or increment its quantity) in the session cart."""
-        product_id = str(product.pk)
-        if product_id not in self.cart:
-            self.cart[product_id] = {
-                "product": product.title,
-                "quantity": quantity,
-                # Decimal → str for session serialization
-                "price": str(product.price),
-            }
+        """Add/increment, capped at stock. Returns the resulting quantity."""
+        key = str(product.pk)
+        current = self.cart.get(key, {}).get("quantity", 0)
+        new_qty = min(current + quantity, product.stock_quantity)
+        if new_qty <= 0:
+            self.cart.pop(key, None)
         else:
-            self.cart[product_id]["quantity"] += quantity
+            self.cart[key] = {"quantity": new_qty}
+        self.save()
+        return new_qty
+
+    def set_quantity(self, product_id, quantity):
+        """Set one line's quantity; 0 or less removes the line."""
+        key = str(product_id)
+        if key not in self.cart:
+            return False
+        if quantity <= 0:
+            self.cart.pop(key, None)
+        else:
+            self.cart[key] = {"quantity": quantity}
+        self.save()
+        return True
+
+    def remove(self, product_id):
+        self.cart.pop(str(product_id), None)
         self.save()
 
-    def remove(self, product):
-        """Remove a product entirely from the cart (use for 'remove' button, not decrease)."""
-        self.cart.pop(str(product.pk), None)
-        self.save()
+    def snapshot(self):
+        """Resolve session keys against active products.
+
+        Returns (items, invalid_keys). Items are dicts of
+        {product, quantity, price, total}. Invalid keys are products that are
+        missing, inactive, or carry a non-positive quantity. Read-only.
+        """
+        keys = {str(k): v for k, v in self.cart.items()}
+        product_ids = [int(k) for k in keys if k.isdigit()]
+        products = {
+            str(p.pk): p
+            for p in Product.objects.filter(
+                pk__in=product_ids, is_active=True).select_related("category")
+        }
+
+        items, invalid = [], []
+        for key, entry in keys.items():
+            product = products.get(key)
+            if product is None:
+                invalid.append(key)
+                continue
+            try:
+                quantity = int(entry.get("quantity", 0))
+            except (TypeError, ValueError):
+                invalid.append(key)
+                continue
+            if quantity <= 0:
+                invalid.append(key)
+                continue
+            items.append({
+                "product": product,
+                "quantity": quantity,
+                "price": product.price,
+                "total": product.price * quantity,
+            })
+
+        items.sort(key=lambda item: item["product"].pk)
+        return items, invalid
+
+    def prune(self, keys):
+        """Drop known-bad keys from the session."""
+        for key in keys:
+            self.cart.pop(key, None)
+        if keys:
+            self.save()
 
     def get_total_price(self):
-        """Return the total price of all items as a float (sum of qty × unit price)."""
-        total_price = 0
-        for product in self.cart.values():
-            total_price += int(product["quantity"]) * float(product["price"])
-        return total_price
+        items, _ = self.snapshot()
+        return sum((item["total"] for item in items), Decimal("0.00"))
 
     def get_item_count(self):
-        """Return the number of unique products in the cart (for navbar badge)."""
-        return len(self.cart)
+        """Total units (three mugs = 3), not distinct rows."""
+        return sum(int(entry.get("quantity", 0)) for entry in self.cart.values())
 
     def save(self):
-        """Mark the session as modified so Django persists the changes."""
         self.session.modified = True
 
     def clear(self):
-        """Remove all items from the cart (used on successful purchase)."""
-        del self.session["cart"]
+        self.session.pop(self.SESSION_KEY, None)
         self.session.modified = True
-
