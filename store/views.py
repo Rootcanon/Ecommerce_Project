@@ -1,3 +1,5 @@
+import logging
+
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.generic import ListView, DetailView
 from django.views import View
@@ -5,10 +7,19 @@ from django.views.decorators.http import require_http_methods
 from django.core.mail import send_mail
 from django.contrib import messages
 from decimal import Decimal
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
 
 from .cart import Cart
 from .models import Category, Product, Order, OrderItem
+
+logger = logging.getLogger()
+
+
 # Create your views here.
+class InsufficientStock(Exception):
+    """The conditional stock update matched zero rows."""
 
 
 class ProductListView(ListView):
@@ -224,51 +235,71 @@ class CheckoutView(View):
 
         total = sum((item["total"] for item in items), Decimal("0.00"))
 
-        order = Order.objects.create(
-            email=email,
-            shipping_address=shipping_address,
-            payment_method=payment_method,
-            total=total,
-            user=request.user if request.user.is_authenticated else None,
-        )
-
         order_lines = []
-        for item in items:
-            product = item["product"]
-            quantity = item["quantity"]
-            OrderItem.objects.create(
-                order=order,
-                product=product,
-                product_title=product.title,
-                quantity=quantity,
-                unit_price=product.price,
-            )
-            product.stock_quantity -= quantity
-            product.save(update_fields=["stock_quantity"])
-            order_lines.append(
-                f"- {product.title} x {quantity} @ {product.price}$")
 
-        items_text = "\n".join(order_lines)
-        message = f"""
-        Thank you for your order!
+        try:
+            with transaction.atomic():
+                order = Order.objects.create(
+                    email=email,
+                    shipping_address=shipping_address,
+                    payment_method=payment_method,
+                    total=total,
+                    user=request.user if request.user.is_authenticated else None,
+                )
 
-        Order Number: {order.pk}
-        Order Total: {order.total}$
-        
-        Items Purchased:
-            {items_text}
-        
-        Shipping Address:
-            {order.shipping_address}
+                for item in items:
+                    product = item["product"]
+                    quantity = item["quantity"]
 
-        We appreciate your business and hope you enjoy your purchase!
-        """
+                    OrderItem.objects.create(
+                        order=order,
+                        product=product,
+                        product_title=product.title,
+                        quantity=quantity,
+                        unit_price=product.price,
+                    )
 
-        send_mail(
-            subject="Your order confirmation from My Store",
-            message=message,
-            from_email=None,
-            recipient_list=[email])
+                    rows = Product.objects.filter(pk=product.pk, stock_quantity__gte=quantity,).update(
+                        stock_quantity=F("stock_quantity") - quantity, updated_at=timezone.now(),)
+                    if rows != 1:
+                        raise InsufficientStock(product.title)
+
+                    order_lines.append(
+                        f"- {product.title} x {quantity} @ {product.price}$")
+
+                def send_confirmation():
+                    items_text = "\n".join(order_lines)
+                    message = f"""
+                        Thank you for your order!
+
+                        Order Number: {order.pk}
+                        Order Total: {order.total}$
+
+                        Items Purchased:
+                            {items_text}
+
+                        Shipping Address:
+                            {order.shipping_address}
+
+                        We appreciate your business and hope you enjoy your purchase!
+                        """
+                    try:
+                        send_mail(
+                            subject="Your order confirmation from My Store",
+                            message=message,
+                            from_email=None,
+                            recipient_list=[email])
+                    except Exception:
+                        logger.exception(
+                            "Order confirmation email failed for order %s", order.pk)
+
+                transaction.on_commit(send_confirmation)
+
+        except InsufficientStock as error:
+            messages.error(
+                request, f"{error} sold out while you were checking out. "
+                "Review your cart and try again.")
+            return redirect("store:cart_detail")
 
         cart.clear()
 
