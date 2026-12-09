@@ -45,6 +45,7 @@
 
   <form method="post" action="{% url 'store:checkout' %}">
     {% csrf_token %}
+     <input type="hidden" name="idempotency_key" value="{{ checkout_token }}" />
     <label for="email" class="form-label">Email:</label>
     <input type="email" name="email" id="email" class="form-control" value="{{ request.user.email|default:'' }}" required />
 

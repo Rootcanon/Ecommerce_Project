@@ -135,7 +135,9 @@ class Order(models.Model):
         choices=PaymentMethod.choices,
         default=PaymentMethod.COD,
     )
-    token = models.UUIDField(default=uuid.uuid4, editable=False)
+    token = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    idempotency_key = models.UUIDField(
+        null=True, blank=True, unique=True, editable=False)
 
     class Meta:
         verbose_name_plural = "orders"

@@ -1,4 +1,5 @@
 import logging
+import uuid
 
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.generic import ListView, DetailView
@@ -7,7 +8,7 @@ from django.views.decorators.http import require_http_methods
 from django.core.mail import send_mail
 from django.contrib import messages
 from decimal import Decimal
-from django.db import transaction
+from django.db import transaction, IntegrityError
 from django.db.models import F
 from django.utils import timezone
 
@@ -189,11 +190,13 @@ class CheckoutView(View):
         if not items:
             return redirect("store:product_list")
 
+        request.session["checkout_token"] = str(uuid.uuid4())
         return render(request, "store/checkout.html", {
             "cart_items": items,
             "total_price": sum((item["total"] for item in items), Decimal("0.00")),
             "item_count": cart.get_item_count(),
             "payment_methods": Order.PaymentMethod.choices,
+            "checkout_token": request.session["checkout_token"],
         })
 
     def post(self, request):
@@ -211,6 +214,19 @@ class CheckoutView(View):
         if payment_method not in Order.PaymentMethod.values:
             messages.error(request, "Choose a valid payment method.")
             return redirect("store:checkout")
+
+        try:
+            idempotency_key = uuid.UUID(
+                request.POST.get("idempotency_key", ""))
+        except (AttributeError, TypeError, ValueError):
+            messages.error(
+                request, "Your checkout session expired. Review your cart and try again.")
+            return redirect("store:checkout")
+
+        existing = Order.objects.filter(
+            idempotency_key=idempotency_key).first()
+        if existing:
+            return redirect("store:order_confirmation", token=existing.token)
 
         items, invalid = cart.snapshot()
         if invalid:
@@ -245,6 +261,7 @@ class CheckoutView(View):
                     payment_method=payment_method,
                     total=total,
                     user=request.user if request.user.is_authenticated else None,
+                    idempotency_key=idempotency_key,
                 )
 
                 for item in items:
@@ -300,6 +317,12 @@ class CheckoutView(View):
                 request, f"{error} sold out while you were checking out. "
                 "Review your cart and try again.")
             return redirect("store:cart_detail")
+        except IntegrityError:
+            existing = Order.objects.filter(
+                idempotency_key=idempotency_key).first()
+            if existing:
+                return redirect("store:order_confirmation", token=existing.token)
+            raise
 
         cart.clear()
 
