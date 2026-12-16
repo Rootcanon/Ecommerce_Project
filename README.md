@@ -20,10 +20,10 @@ what is still missing.
   shows the signed-in user's orders.
 - **Checkout** — a Django form collects an email, shipping address and payment
   method (cash on delivery or a card stub); an invalid field comes back with the
-  error under it and nothing is written. The order and its line items are
-  created in one transaction, stock is decremented, and the cart is cleared.
-  Submitting the same checkout page twice returns the first order instead of
-  creating a second.
+  error under it and nothing is written, and a product whose price is not
+  positive is refused. The order and its line items are created in one
+  transaction, stock is decremented, and the cart is cleared. Submitting the
+  same checkout page twice returns the first order instead of creating a second.
 - **Confirmation** — an email is sent, and the receipt lives at an unguessable
   `/order/<uuid>/confirmation/` URL. Guests can open it without logging in, and
   nobody can enumerate other people's orders by counting IDs.
@@ -150,9 +150,6 @@ roughly in priority order:
 - **Cart quantities are parsed by hand** — checkout uses a Django form, but the
   cart page still converts the posted quantity with `int()` inside a
   `try/except`. A `CartQuantityForm` is the next thing I would add.
-- **Price and quantity have no validators** — `Product.price` accepts a negative
-  number and `OrderItem.quantity` accepts zero at the model layer; the admin
-  form is the only thing stopping them today.
 - **Guest orders cannot be claimed** — an order placed before signing up stays
   unattached; there is no "attach this order to my account" flow.
 - **Payment is a stub** — cash on delivery and a card option are both recorded on
@@ -164,7 +161,7 @@ roughly in priority order:
 
 ## Next
 
-- A Django form for the cart quantities, and validators on price and quantity
+- A Django form for the cart quantities
 - Product variants (size, colour, SKU with per-variant stock)
 - Production settings: secrets from the environment, `DEBUG = False`, SMTP
   credentials for a real provider, static files served by the web server
