@@ -244,6 +244,10 @@ class CheckoutView(View):
 
         for item in items:
             product = item["product"]
+            if product.price <= 0:
+                messages.error(
+                    request, f"{product.title} is not available right now.")
+                return redirect("store:cart_detail")
             if item["quantity"] > product.stock_quantity:
                 messages.error(
                     request,

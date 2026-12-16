@@ -9,13 +9,13 @@ from django.contrib.messages import get_messages
 from django.db import IntegrityError, transaction
 from django.db.models.signals import post_save
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 
 from .models import Category, Order, OrderItem, Product
 from .cart import Cart
 
+
 # Create your tests here.
-
-
 class StoreTestBase(TestCase):
     """Shared catalogue fixture and helpers for cart/checkout tests."""
 
@@ -194,6 +194,18 @@ class PurchaseRulesTests(StoreTestBase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("shipping_address", response.context["form"].errors)
         self.assertEqual(Order.objects.count(), 0)
+
+    def test_non_positive_price_is_refused(self):
+        product = self.make_product("Neg Item", price="-5.00")
+        self.fill_cart(self.client, (product, 1))
+
+        response = self.post_checkout(self.client)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], reverse("store:cart_detail"))
+        self.assertEqual(Order.objects.count(), 0)
+        product.refresh_from_db()
+        self.assertEqual(product.stock_quantity, 10)
 
 
 class CartTests(StoreTestBase):
@@ -879,3 +891,31 @@ class OrderHistoryTests(StoreTestBase):
         line = OrderItem.objects.get(order=order)
         self.assertIsNone(line.product)
         self.assertEqual(line.product_title, "History Item")
+
+
+class ValidatorTests(StoreTestBase):
+    """Model-layer validators: full_clean() refuses what the views refuse."""
+
+    def test_price_must_be_at_least_one_cent(self):
+        product = Product(
+            title="Neg", category=self.category,
+            price=Decimal("-5.00"), stock_quantity=1, description="x")
+
+        with self.assertRaises(ValidationError) as ctx:
+            product.full_clean()
+
+        self.assertIn("price", ctx.exception.error_dict)
+
+    def test_order_item_quantity_must_be_at_least_one(self):
+        product = self.make_product("Mug")
+        order = Order.objects.create(
+            email="buyer@example.com", shipping_address="1 Test St",
+            total=Decimal("10.00"))
+        item = OrderItem(
+            order=order, product=product, product_title="Mug",
+            quantity=0, unit_price=Decimal("10.00"))
+
+        with self.assertRaises(ValidationError) as ctx:
+            item.full_clean()
+
+        self.assertIn("quantity", ctx.exception.error_dict)
