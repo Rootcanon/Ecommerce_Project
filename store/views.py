@@ -13,6 +13,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from .cart import Cart
+from .forms import CheckoutForm
 from .models import Category, Product, Order, OrderItem
 
 logger = logging.getLogger()
@@ -180,7 +181,7 @@ class CartView(View):
 
 class CheckoutView(View):
 
-    def get(self, request):
+    def _render_checkout(self, request, form):
         cart = Cart(request)
         items, invalid = cart.snapshot()
         if invalid:
@@ -192,28 +193,29 @@ class CheckoutView(View):
 
         request.session["checkout_token"] = str(uuid.uuid4())
         return render(request, "store/checkout.html", {
+            "form": form,
             "cart_items": items,
             "total_price": sum((item["total"] for item in items), Decimal("0.00")),
             "item_count": cart.get_item_count(),
-            "payment_methods": Order.PaymentMethod.choices,
             "checkout_token": request.session["checkout_token"],
         })
 
+    def get(self, request):
+        form = CheckoutForm(
+            initial={"email": getattr(request.user, "email", "")})
+        return self._render_checkout(request, form)
+
     def post(self, request):
+        form = CheckoutForm(request.POST)
+        if not form.is_valid():
+            # 200 with field errors, not a redirect: the customer must see
+            # *which* field is wrong, and nothing has been written yet.
+            return self._render_checkout(request, form)
+
         cart = Cart(request)
-
-        email = request.POST.get("email", "").strip()
-        shipping_address = request.POST.get("shipping_address", "").strip()
-        payment_method = request.POST.get(
-            "payment_method", Order.PaymentMethod.COD)
-
-        if not email or not shipping_address:
-            messages.error(request, "Email and shipping address are required.")
-            return redirect("store:checkout")
-
-        if payment_method not in Order.PaymentMethod.values:
-            messages.error(request, "Choose a valid payment method.")
-            return redirect("store:checkout")
+        email = form.cleaned_data["email"]
+        shipping_address = form.cleaned_data["shipping_address"]
+        payment_method = form.cleaned_data["payment_method"]
 
         try:
             idempotency_key = uuid.UUID(

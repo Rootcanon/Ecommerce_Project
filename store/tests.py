@@ -154,24 +154,45 @@ class PurchaseRulesTests(StoreTestBase):
         self.assertEqual(response["Location"], reverse("store:cart_detail"))
         self.assertEqual(Order.objects.count(), 0)
 
-    def test_invalid_payment_method_is_refused(self):
+    def test_invalid_payment_method_returns_field_error(self):
         product = self.make_product("Mug")
         self.fill_cart(self.client, (product, 1))
 
         response = self.post_checkout(self.client, payment_method="bitcoin")
 
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response["Location"], reverse("store:checkout"))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("payment_method", response.context["form"].errors)
         self.assertEqual(Order.objects.count(), 0)
 
-    def test_missing_email_is_refused(self):
+    def test_blank_email_returns_field_error(self):
         product = self.make_product("Mug")
         self.fill_cart(self.client, (product, 1))
 
         response = self.post_checkout(self.client, email="")
 
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response["Location"], reverse("store:checkout"))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("email", response.context["form"].errors)
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_invalid_email_returns_field_error(self):
+        product = self.make_product("Mug")
+        self.fill_cart(self.client, (product, 1))
+
+        response = self.post_checkout(self.client, email="not-an-email")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("email", response.context["form"].errors)
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertIn(str(product.pk), self.client.session["cart"])
+
+    def test_blank_shipping_address_returns_field_error(self):
+        product = self.make_product("Mug")
+        self.fill_cart(self.client, (product, 1))
+
+        response = self.post_checkout(self.client, shipping_address="   ")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("shipping_address", response.context["form"].errors)
         self.assertEqual(Order.objects.count(), 0)
 
 
