@@ -18,9 +18,12 @@ what is still missing.
   available stock.
 - **Accounts** — register, log in, log out, and a "My Orders" page that only ever
   shows the signed-in user's orders.
-- **Checkout** — collects an email, shipping address and payment method (cash on
-  delivery or a card stub), re-checks stock, creates the order and its line
-  items, decrements stock, and clears the cart.
+- **Checkout** — a Django form collects an email, shipping address and payment
+  method (cash on delivery or a card stub); an invalid field comes back with the
+  error under it and nothing is written. The order and its line items are
+  created in one transaction, stock is decremented, and the cart is cleared.
+  Submitting the same checkout page twice returns the first order instead of
+  creating a second.
 - **Confirmation** — an email is sent, and the receipt lives at an unguessable
   `/order/<uuid>/confirmation/` URL. Guests can open it without logging in, and
   nobody can enumerate other people's orders by counting IDs.
@@ -30,7 +33,7 @@ what is still missing.
 
 ## Stack
 
-- Django 6.1 on Python 3.14 (any recent Python works)
+- Django 6.1 on Python 3.15 (any recent Python works)
 - SQLite — no database server to install
 - Bootstrap 5 via CDN, plus one small stylesheet of my own
 - Pillow for image uploads
@@ -82,10 +85,12 @@ Two things worth knowing before the first run:
    through `store/cart.py`.
 3. The cart page lets the customer change quantities. Save re-checks each
    quantity against current stock before writing it back.
-4. Purchase goes to `CheckoutView`: it validates the form, checks stock again,
-   creates `Order` and `OrderItem` rows (each line stores the unit price at
-   purchase time), decrements stock, sends the email, clears the cart, and
-   redirects to the receipt.
+4. Purchase goes to `CheckoutView`: the bound `CheckoutForm` validates the
+   fields (errors re-render the page and keep what was typed), then the `Order`
+   and `OrderItem` rows and the stock decrement run in one `transaction.atomic()`.
+   Each line stores the unit price and the product title at purchase time. The
+   email is sent after the commit, the cart is cleared, and a repeated submit
+   with the same key redirects to the existing order.
 5. If the customer was logged in, the order is attached to their account and
    appears under `/accounts/orders/`.
 
@@ -96,7 +101,9 @@ ecommerce_project/      settings, root URLs, WSGI
 store/
   models.py             Category, Product, ProductImage, Order, OrderItem
   cart.py               session-backed Cart (no model)
+  forms.py              CheckoutForm
   views.py              catalog, cart, checkout, confirmation
+  tests.py              tests for the cart, checkout and order history
   admin.py              inventory admin
   context_processors.py cart item count for the navbar badge
   templatetags/money.py {% money %} filter
@@ -110,9 +117,15 @@ accounts/
 
 ## What I learned
 
-- **Session state for a cart** — `store/cart.py` keeps a dict of
-  `{product_pk: {title, quantity, price}}` in `request.session`, which is why the
-  cart survives across pages without a logged-in user.
+- **Session state for a cart** — `store/cart.py` keeps only
+  `{product_pk: {"quantity": n}}` in `request.session`; titles and prices are
+  read from the database on every render, which is why the cart survives across
+  pages without a logged-in user and can never charge a stale price.
+- **Django forms for validation** — `CheckoutForm` replaces hand-written
+  `request.POST` checks: an `EmailField`, a required address, and a
+  `ChoiceField` whose choices come from `Order.PaymentMethod.choices`. Invalid
+  input re-renders the page with the error under the field instead of
+  redirecting with a generic message.
 - **The messages framework** — used for "added to cart", "cart updated", login
   and registration notices, and checkout errors. The base template renders them
   once, and they are gone on the next request.
@@ -134,13 +147,12 @@ accounts/
 I stopped at the point where the app does what it set out to do. What is left,
 roughly in priority order:
 
-- **Cart money is `float`** — `Cart.get_total_price()` sums floats while
-  `Order.total` is a `DecimalField`. It displays correctly, but the types should
-  match; this is the next thing I would fix.
-- **Checkout is not atomic** — order creation, stock decrement and email are not
-  wrapped in a transaction, so a failure midway can leave partial state.
-- **No tests** — the flows were verified by hand. Tests for the cart, checkout
-  and stock rules are the highest-value next step.
+- **Cart quantities are parsed by hand** — checkout uses a Django form, but the
+  cart page still converts the posted quantity with `int()` inside a
+  `try/except`. A `CartQuantityForm` is the next thing I would add.
+- **Price and quantity have no validators** — `Product.price` accepts a negative
+  number and `OrderItem.quantity` accepts zero at the model layer; the admin
+  form is the only thing stopping them today.
 - **Guest orders cannot be claimed** — an order placed before signing up stays
   unattached; there is no "attach this order to my account" flow.
 - **Payment is a stub** — cash on delivery and a card option are both recorded on
@@ -152,7 +164,7 @@ roughly in priority order:
 
 ## Next
 
+- A Django form for the cart quantities, and validators on price and quantity
 - Product variants (size, colour, SKU with per-variant stock)
-- Decimal money end to end, atomic checkout, tests
 - Production settings: secrets from the environment, `DEBUG = False`, SMTP
   credentials for a real provider, static files served by the web server
