@@ -13,7 +13,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from .cart import Cart
-from .forms import CheckoutForm
+from .forms import CheckoutForm, AddToCartForm, CartQuantityForm
 from .models import Category, Product, Order, OrderItem
 
 logger = logging.getLogger()
@@ -110,20 +110,17 @@ class CartView(View):
                 messages.error(request, f"{product.title} is out of stock.")
                 return redirect("store:product_detail", slug=product.slug)
 
-            try:
-                quantity = int(request.POST.get("quantity", 1))
-            except (TypeError, ValueError):
-                messages.error(
-                    request, "Enter a whole number for the quantity.")
+            form = AddToCartForm(request.POST)
+            if not form.is_valid():
+                for error in form.errors["quantity"]:
+                    messages.error(request, error)
                 return redirect("store:product_detail", slug=product.slug)
 
-            if quantity < 1:
-                messages.error(request, "Enter a quantity of at least 1.")
-                return redirect("store:product_detail", slug=product.slug)
+            quantity = form.cleaned_data["quantity"]
             old_qty = cart.cart.get(str(product.pk), {}).get("quantity", 0)
-            new_qty = cart.add(product, max(quantity, 1))
+            new_qty = cart.add(product, quantity)
 
-            if new_qty < old_qty + max(quantity, 1):
+            if new_qty < old_qty + quantity:
                 messages.warning(
                     request,
                     f"Only {new_qty} × {product.title} in your cart — "
@@ -134,35 +131,48 @@ class CartView(View):
             return redirect("store:product_detail", slug=product.slug)
 
         if action in ("save", "purchase"):
-            dropped = False
-            updated = False
+            posted_keys = [
+                key for key in request.POST if key.startswith("qty_")]
+            product_ids = [
+                key[len("qty_"):] for key in posted_keys
+                if key[len("qty_"):].isdigit()
+            ]
+            products = list(Product.objects.filter(
+                pk__in=product_ids, is_active=True, stock_quantity__gt=0))
+            form = CartQuantityForm(request.POST, products)
+            form.is_valid()
 
-            for key, value in request.POST.items():
-                if not key.startswith("qty_"):
+            dropped = False
+            for key in posted_keys:
+                if key in form.fields:
                     continue
                 product_id = key[len("qty_"):]
                 if not product_id.isdigit():
                     continue
-                product = Product.objects.filter(
-                    pk=product_id, is_active=True).first()
-                if product is None or product.stock_quantity <= 0:
-                    cart.remove(product_id)
-                    dropped = True
+                # Deleted, inactive or out of stock: drop the line.
+                cart.remove(product_id)
+                dropped = True
+
+            for field, errors in form.errors.items():
+                for error in errors:
+                    messages.warning(
+                        request, f"{form.fields[field].label}: {error}")
+
+            updated = False
+            for product in products:
+                quantity = form.cleaned_data.get(f"qty_{product.pk}")
+                if quantity is None:
                     continue
-                try:
-                    quantity = int(value)
-                except (TypeError, ValueError):
-                    continue
-                if quantity <= 0:
-                    cart.remove(product_id)
-                    dropped = True
+                if quantity == 0:
+                    cart.remove(product.pk)
+                    updated = True
                     continue
                 if quantity > product.stock_quantity:
                     messages.warning(
                         request,
                         f"Only {product.stock_quantity} × {product.title} available.")
                     quantity = product.stock_quantity
-                cart.set_quantity(product_id, quantity)
+                cart.set_quantity(product.pk, quantity)
                 updated = True
 
             if dropped:

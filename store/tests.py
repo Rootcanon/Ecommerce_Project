@@ -415,6 +415,16 @@ class CartViewTests(StoreTestBase):
                 self.assertNotIn(
                     str(product.pk), self.client.session.get("cart", {}))
 
+    def test_add_without_a_quantity_is_refused(self):
+        product = self.make_product("Mug")
+
+        response = self.client.post(reverse("store:cart_detail"), {
+            "action": "add", "product_id": product.pk})
+
+        self.assertNotIn(str(product.pk), self.client.session.get("cart", {}))
+        self.assertTrue(
+            any("at least 1" in m for m in self.messages_for(response)))
+
     def test_add_rejects_malformed_product_id(self):
         response = self.client.post(reverse("store:cart_detail"), {
             "action": "add", "product_id": "abc", "quantity": 1})
@@ -457,6 +467,32 @@ class CartViewTests(StoreTestBase):
             "action": "save", f"qty_{product.pk}": "0"})
 
         self.assertNotIn(str(product.pk), self.client.session.get("cart", {}))
+
+    def test_save_ignores_a_malformed_quantity(self):
+        product = self.make_product("Mug", stock=5)
+        self.fill_cart(self.client, (product, 2))
+
+        response = self.client.post(reverse("store:cart_detail"), {
+            "action": "save", f"qty_{product.pk}": "abc"})
+
+        self.assertRedirects(
+            response, reverse("store:cart_detail"),
+            fetch_redirect_response=False)
+        self.assertEqual(
+            self.client.session["cart"][str(product.pk)]["quantity"], 2)
+        self.assertTrue(
+            any("Mug: Enter a whole number." in m
+                for m in self.messages_for(response)))
+
+    def test_save_ignores_a_blank_quantity(self):
+        product = self.make_product("Mug", stock=5)
+        self.fill_cart(self.client, (product, 2))
+
+        self.client.post(reverse("store:cart_detail"), {
+            "action": "save", f"qty_{product.pk}": ""})
+
+        self.assertEqual(
+            self.client.session["cart"][str(product.pk)]["quantity"], 2)
 
     def test_save_skips_a_deleted_product(self):
         keep = self.make_product("Keep", stock=5)
