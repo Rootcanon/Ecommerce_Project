@@ -16,8 +16,8 @@ what is still missing.
 - **Cart without login** — items live in the session, so guests can shop before
   signing up. Quantities can be changed or removed, and are capped at the
   available stock.
-- **Accounts** — register, log in, log out, and a "My Orders" page that only ever
-  shows the signed-in user's orders.
+- **Accounts** — register with a username, email and password, log in, log out,
+  and a "My Orders" page that only ever shows the signed-in user's orders.
 - **Checkout** — a Django form collects an email, shipping address and payment
   method (cash on delivery or a card stub); an invalid field comes back with the
   error under it and nothing is written, and a product whose price is not
