@@ -9,13 +9,17 @@ class RegisterForm(UserCreationForm):
         fields = ("username", "email")
 
     def clean_email(self):
-        email = self.cleaned_data.get("email", "").strip().lower()
-        if email and User.objects.filter(email__iexact=email).exists():
+        email = self.cleaned_data["email"].strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
             raise ValidationError("An account with this email already exists.")
         return email
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+
+        # User.email is blank=True, so the ModelForm would accept "". Checkout
+        # prefills the logged-in user's email, so require it at signup.
+        self.fields["email"].required = True
 
         for name, field in self.fields.items():
             field.widget.attrs.update({"class": "form-control"})
