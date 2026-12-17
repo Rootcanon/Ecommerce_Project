@@ -48,6 +48,9 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1        # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 
+# Django will not start without a secret key. Generate one and set it for this shell:
+$env:SECRET_KEY = python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver
@@ -74,8 +77,10 @@ Two things worth knowing before the first run:
   DEFAULT_FROM_EMAIL=orders@yourstore.com
   ```
 
-  Nothing loads a `.env` file, so export these in your shell (or wire up
-  `django-environ` later). `DEFAULT_FROM_EMAIL` defaults to `orders@store.com`.
+  There is no `.env` loader: export these in your shell, or set them as user
+  environment variables so every new shell has them. `SECRET_KEY` is required
+  the same way — Django refuses to start without it. `DEFAULT_FROM_EMAIL`
+  defaults to `orders@store.com`.
 
 ## How a purchase flows
 
@@ -154,12 +159,12 @@ roughly in priority order:
 - **Payment is a stub** — cash on delivery and a card option are both recorded on
   the order, but no gateway is contacted. Every order is created `Pending` and
   moved along by hand in the admin.
-- **Not deployment-ready** — `SECRET_KEY` is in settings, `DEBUG = True`, no
-  `ALLOWED_HOSTS`, no static file pipeline. That is the production-hardening
-  milestone I have not done yet.
+- **Not deployment-ready** — `DEBUG = True`, no `ALLOWED_HOSTS`, no static
+  file pipeline. That is the production-hardening milestone I have not done
+  yet (`SECRET_KEY` now comes from the environment).
 
 ## Next
 
 - Product variants (size, colour, SKU with per-variant stock)
-- Production settings: secrets from the environment, `DEBUG = False`, SMTP
-  credentials for a real provider, static files served by the web server
+- Production settings: `DEBUG = False`, `ALLOWED_HOSTS`, SMTP credentials
+  for a real provider, static files served by the web server

@@ -12,15 +12,21 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-e^dvyd@$00f)l4d4lcuu5rg(*kksyc!vseoa)!mz$u0ck6(x93'
+SECRET_KEY = os.environ.get("SECRET_KEY", "")
+if not SECRET_KEY:
+    raise ImproperlyConfigured(
+        "SECRET_KEY is not set. Export it in your shell before running "
+        "manage.py (see README, Getting started). Generate one with "
+        "django.core.management.utils.get_random_secret_key()."
+    )
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
