@@ -101,7 +101,7 @@ ecommerce_project/      settings, root URLs, WSGI
 store/
   models.py             Category, Product, ProductImage, Order, OrderItem
   cart.py               session-backed Cart (no model)
-  forms.py              CheckoutForm
+  forms.py              CheckoutForm, AddToCartForm, CartQuantityForm
   views.py              catalog, cart, checkout, confirmation
   tests.py              tests for the cart, checkout and order history
   admin.py              inventory admin
@@ -125,7 +125,9 @@ accounts/
   `request.POST` checks: an `EmailField`, a required address, and a
   `ChoiceField` whose choices come from `Order.PaymentMethod.choices`. Invalid
   input re-renders the page with the error under the field instead of
-  redirecting with a generic message.
+  redirecting with a generic message. The cart uses the same idea:
+  `AddToCartForm` for the add box, and `CartQuantityForm`, which builds one
+  `qty_<pk>` integer field per product in the cart at request time.
 - **The messages framework** — used for "added to cart", "cart updated", login
   and registration notices, and checkout errors. The base template renders them
   once, and they are gone on the next request.
@@ -147,9 +149,6 @@ accounts/
 I stopped at the point where the app does what it set out to do. What is left,
 roughly in priority order:
 
-- **Cart quantities are parsed by hand** — checkout uses a Django form, but the
-  cart page still converts the posted quantity with `int()` inside a
-  `try/except`. A `CartQuantityForm` is the next thing I would add.
 - **Guest orders cannot be claimed** — an order placed before signing up stays
   unattached; there is no "attach this order to my account" flow.
 - **Payment is a stub** — cash on delivery and a card option are both recorded on
@@ -161,7 +160,6 @@ roughly in priority order:
 
 ## Next
 
-- A Django form for the cart quantities
 - Product variants (size, colour, SKU with per-variant stock)
 - Production settings: secrets from the environment, `DEBUG = False`, SMTP
   credentials for a real provider, static files served by the web server
