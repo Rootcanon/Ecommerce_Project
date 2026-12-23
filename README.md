@@ -48,7 +48,8 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1        # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 
-# Django will not start without a secret key. Generate one and set it for this shell:
+# Django will not start without a secret key. Generate one and set it for this
+# shell — every new terminal needs this line (or store it as a user env var):
 $env:SECRET_KEY = python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
 
 python manage.py migrate
@@ -81,15 +82,26 @@ Three things worth knowing before the first run:
   environment variables so every new shell has them. `SECRET_KEY` is required
   the same way — Django refuses to start without it. `DEFAULT_FROM_EMAIL`
   defaults to `orders@store.com`.
-- `DEBUG` is on unless you set `DEBUG=0`, and `ALLOWED_HOSTS` defaults to
-  `localhost,127.0.0.1`. With `DEBUG=0` Django no longer serves `media/` or the
-  admin's static files under `runserver`, and a request whose `Host` header is
-  not listed gets `400` — so set both for a real deployment:
+- `DEBUG` is on by default; only the value `1`, or the variable being unset,
+  means on. To turn it off for the current shell, and back on again:
+
+  ```powershell
+  $env:DEBUG = "0"          # off — redirects to https, secure-only cookies
+  Remove-Item Env:DEBUG     # back to the default (on)
+  ```
+
+  `ALLOWED_HOSTS` defaults to `localhost,127.0.0.1`. With `DEBUG=0` Django also
+  stops serving `media/` and the admin's static files under `runserver`, and a
+  request whose `Host` header is not listed gets `400` — so set both for a real
+  deployment, as user environment variables rather than in one shell:
 
   ```
   DEBUG=0
   ALLOWED_HOSTS=shop.example.com,www.shop.example.com
   ```
+
+  Do not run the test suite with `DEBUG=0` exported: the HTTPS redirect turns
+  every test request into a `301`.
 
 ## How a purchase flows
 
