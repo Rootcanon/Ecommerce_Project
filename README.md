@@ -59,7 +59,7 @@ python manage.py runserver
 - Storefront: http://127.0.0.1:8000/
 - Admin: http://127.0.0.1:8000/admin/ — add a category, then products with images
 
-Two things worth knowing before the first run:
+Three things worth knowing before the first run:
 
 - `db.sqlite3` and `media/` are gitignored, so a fresh clone starts with an empty
   database. Create the superuser, then add products through the admin.
@@ -81,6 +81,15 @@ Two things worth knowing before the first run:
   environment variables so every new shell has them. `SECRET_KEY` is required
   the same way — Django refuses to start without it. `DEFAULT_FROM_EMAIL`
   defaults to `orders@store.com`.
+- `DEBUG` is on unless you set `DEBUG=0`, and `ALLOWED_HOSTS` defaults to
+  `localhost,127.0.0.1`. With `DEBUG=0` Django no longer serves `media/` or the
+  admin's static files under `runserver`, and a request whose `Host` header is
+  not listed gets `400` — so set both for a real deployment:
+
+  ```
+  DEBUG=0
+  ALLOWED_HOSTS=shop.example.com,www.shop.example.com
+  ```
 
 ## How a purchase flows
 
@@ -159,12 +168,12 @@ roughly in priority order:
 - **Payment is a stub** — cash on delivery and a card option are both recorded on
   the order, but no gateway is contacted. Every order is created `Pending` and
   moved along by hand in the admin.
-- **Not deployment-ready** — `DEBUG = True`, no `ALLOWED_HOSTS`, no static
-  file pipeline. That is the production-hardening milestone I have not done
-  yet (`SECRET_KEY` now comes from the environment).
+- **Not deployment-ready** — `SECRET_KEY`, `DEBUG` and `ALLOWED_HOSTS` now come
+  from the environment, but there is no HTTPS/cookie hardening yet and no
+  static file pipeline.
 
 ## Next
 
 - Product variants (size, colour, SKU with per-variant stock)
-- Production settings: `DEBUG = False`, `ALLOWED_HOSTS`, SMTP credentials
-  for a real provider, static files served by the web server
+- HTTPS redirect and secure cookies when `DEBUG` is off, SMTP credentials for a
+  real provider, static files served by the web server
