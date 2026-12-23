@@ -19,5 +19,5 @@ urlpatterns = [
     path("checkout/", CheckoutView.as_view(), name="checkout"),
     path("order/<uuid:token>/confirmation/",
          OrderConfirmationView.as_view(), name="order_confirmation"),
-    path("<slug:slug>/", ProductDetailView.as_view(), name="product_detail"),
+    path("product/<slug:slug>/", ProductDetailView.as_view(), name="product_detail"),
 ]

@@ -232,6 +232,12 @@ class CatalogueTests(StoreTestBase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "چائے کا کپ")
 
+    def test_product_named_like_a_store_page_still_opens_the_product(self):
+        product = self.make_product("Cart")
+        response = self.client.get(product.get_absolute_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["product"], product)
+
 
 class CartTests(StoreTestBase):
     """The cart object: quantities only, catalogue data resolved on read."""
