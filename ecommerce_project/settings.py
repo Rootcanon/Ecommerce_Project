@@ -39,6 +39,16 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+# HTTPS and secure cookies — applied only when debug is off, so local
+# development over http://127.0.0.1 keeps working.
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = 3600
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
 # Application definition
 
 INSTALLED_APPS = [
