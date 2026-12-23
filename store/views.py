@@ -227,10 +227,13 @@ class CheckoutView(View):
         shipping_address = form.cleaned_data["shipping_address"]
         payment_method = form.cleaned_data["payment_method"]
 
+        posted_key = request.POST.get("idempotency_key", "")
         try:
-            idempotency_key = uuid.UUID(
-                request.POST.get("idempotency_key", ""))
+            idempotency_key = uuid.UUID(posted_key)
         except (AttributeError, TypeError, ValueError):
+            idempotency_key = None
+
+        if (idempotency_key is None or posted_key != request.session.get("checkout_token")):
             messages.error(
                 request, "Your checkout session expired. Review your cart and try again.")
             return redirect("store:checkout")

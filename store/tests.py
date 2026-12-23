@@ -3,7 +3,7 @@ from decimal import Decimal
 from unittest.mock import patch
 from types import SimpleNamespace
 
-from django.test import TestCase
+from django.test import TestCase, Client
 from django.urls import reverse
 from django.contrib.messages import get_messages
 from django.db import IntegrityError, transaction
@@ -44,12 +44,20 @@ class StoreTestBase(TestCase):
         session.save()
 
     def post_checkout(self, client, key=None, **overrides):
-        """POST a valid checkout form; a fresh key unless one is given."""
+        """POST a valid checkout form; a fresh key unless one is given.
+
+        The checkout page writes the same token into the session, so the
+        helper does too: a key this session never minted is rejected.
+        """
+        token = str(uuid.uuid4()) if key is None else str(key)
+        session = client.session
+        session["checkout_token"] = token
+        session.save()
         data = {
             "email": "buyer@example.com",
             "shipping_address": "1 Test St",
             "payment_method": Order.PaymentMethod.COD,
-            "idempotency_key": str(uuid.uuid4()) if key is None else str(key),
+            "idempotency_key": token,
         }
         data.update(overrides)
         return client.post(reverse("store:checkout"), data)
@@ -760,6 +768,67 @@ class CheckoutIdempotencyTests(StoreTestBase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 Order.objects.filter(pk=second.pk).update(token=first.token)
+
+    def test_key_not_from_this_session_is_rejected(self):
+        product = self.make_product("Mug")
+        self.fill_cart(self.client, (product, 1))
+        # mints this session's token
+        self.client.get(reverse("store:checkout"))
+
+        response = self.client.post(reverse("store:checkout"), {
+            "email": "buyer@example.com",
+            "shipping_address": "1 Test St",
+            "payment_method": "cod",
+            "idempotency_key": str(uuid.uuid4()),
+        })
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], reverse("store:checkout"))
+        self.assertEqual(Order.objects.count(), 0)
+
+    @patch("store.views.send_mail")
+    def test_someone_elses_used_key_does_not_leak_the_receipt(self, send_mail):
+        product = self.make_product("Mug")
+        my_key = self.open_checkout(product, 1)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.post_checkout(self.client, key=my_key)
+        order = Order.objects.get()
+
+        stranger = Client()
+        session = stranger.session
+        session["cart"] = {str(product.pk): {"quantity": 1}}
+        session.save()
+        response = stranger.post(reverse("store:checkout"), {
+            "email": "stranger@example.com",
+            "shipping_address": "9 Other St",
+            "payment_method": "cod",
+            "idempotency_key": my_key,
+        })
+
+        self.assertEqual(response["Location"], reverse("store:checkout"))
+        self.assertNotEqual(response["Location"], self.order_url(order))
+        self.assertEqual(Order.objects.count(), 1)
+
+    def test_stale_tab_is_rejected_and_keeps_the_cart(self):
+        product = self.make_product("Mug")
+        first_key = self.open_checkout(product, 1)
+        # a second tab overwrites the session token
+        self.open_checkout(product, 1)
+
+        response = self.client.post(reverse("store:checkout"), {
+            "email": "buyer@example.com",
+            "shipping_address": "1 Test St",
+            "payment_method": "cod",
+            "idempotency_key": first_key,
+        })
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], reverse("store:checkout"))
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertEqual(
+            self.client.session["cart"],
+            {str(product.pk): {"quantity": 1}},
+        )
 
 
 class CheckoutAtomicityTests(StoreTestBase):
