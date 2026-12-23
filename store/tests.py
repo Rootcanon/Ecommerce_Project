@@ -11,8 +11,9 @@ from django.db.models.signals import post_save
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 
-from .models import Category, Order, OrderItem, Product
+from .models import Category, Order, OrderItem, Product, ProductImage
 from .cart import Cart
+from .templatetags.money import money
 
 
 # Create your tests here.
@@ -245,6 +246,36 @@ class CatalogueTests(StoreTestBase):
         response = self.client.get(product.get_absolute_url())
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["product"], product)
+
+    def test_inactive_product_is_hidden_from_the_catalogue(self):
+        self.make_product("Hidden Door")
+        self.make_product("Closed Shop", is_active=False)
+        response = self.client.get(reverse("store:product_list"))
+        self.assertContains(response, "Hidden Door")
+        self.assertNotContains(response, "Closed Shop")
+
+    def test_inactive_product_page_404s(self):
+        product = self.make_product("Closed Shop", is_active=False)
+        response = self.client.get(product.get_absolute_url())
+        self.assertEqual(response.status_code, 404)
+
+
+class ProductImageTests(StoreTestBase):
+    """primary_image() prefers the flagged image, else falls back."""
+
+    def test_primary_image_prefers_the_flagged_image(self):
+        product = self.make_product("Mug")
+        ProductImage.objects.create(
+            product=product, image="products/first.jpg", is_primary=False)
+        flagged = ProductImage.objects.create(
+            product=product, image="products/second.jpg", is_primary=True)
+        self.assertEqual(product.primary_image(), flagged)
+
+    def test_primary_image_falls_back_to_the_only_image(self):
+        product = self.make_product("Mug")
+        only = ProductImage.objects.create(
+            product=product, image="products/only.jpg", is_primary=False)
+        self.assertEqual(product.primary_image(), only)
 
 
 class CartTests(StoreTestBase):
@@ -936,6 +967,17 @@ class CheckoutAtomicityTests(StoreTestBase):
         product.refresh_from_db()
         self.assertGreater(product.updated_at, before)
 
+    @patch("store.views.send_mail")
+    def test_confirmation_email_waits_for_the_commit(self, send_mail):
+        product = self.make_product("Mug", stock=5)
+        self.fill_cart(self.client, (product, 1))
+
+        response = self.post_checkout(self.client)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Order.objects.count(), 1)
+        send_mail.assert_not_called()
+
 
 class OrderHistoryTests(StoreTestBase):
     """Who may see an order, and what survives a product deletion."""
@@ -1055,3 +1097,13 @@ class ValidatorTests(StoreTestBase):
             item.full_clean()
 
         self.assertIn("quantity", ctx.exception.error_dict)
+
+
+class MoneyFilterTests(TestCase):
+    """The money filter renders dollars with a thousands separator."""
+
+    def test_money_filter_keeps_the_thousands_separator(self):
+        self.assertEqual(money("1234.5"), "$1,234.50")
+
+    def test_money_filter_leaves_unparsable_values_alone(self):
+        self.assertEqual(money("abc"), "abc")
