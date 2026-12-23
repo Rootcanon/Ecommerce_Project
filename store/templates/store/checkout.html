@@ -6,6 +6,7 @@
 {% endblock %}
 
 {% block content %}
+  <div class="table-responsive">
   <table class="table table-hover align-middle">
     <thead class="table-light">
       <tr>
@@ -41,6 +42,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   <h4>Total: {{ total_price|money }}</h4>
 
   <form method="post" action="{% url 'store:checkout' %}" novalidate>
