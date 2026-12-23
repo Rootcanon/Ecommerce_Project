@@ -208,6 +208,31 @@ class PurchaseRulesTests(StoreTestBase):
         self.assertEqual(product.stock_quantity, 10)
 
 
+class CatalogueTests(StoreTestBase):
+
+    """The catalogue renders, and every product has a link that resolves."""
+
+    def test_non_latin_title_still_gets_a_slug(self):
+        product = self.make_product("چائے کا کپ")
+        self.assertEqual(product.slug, "product")
+        self.assertTrue(product.get_absolute_url().endswith("/product/"))
+
+    def test_symbol_only_title_still_gets_a_slug(self):
+        product = self.make_product("!!!")
+        self.assertEqual(product.slug, "product")
+
+    def test_second_slugless_title_gets_a_numbered_slug(self):
+        self.make_product("چائے کا کپ")
+        second = self.make_product("اردو")
+        self.assertEqual(second.slug, "product-2")
+
+    def test_catalogue_renders_a_non_latin_title(self):
+        self.make_product("چائے کا کپ")
+        response = self.client.get(reverse("store:product_list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "چائے کا کپ")
+
+
 class CartTests(StoreTestBase):
     """The cart object: quantities only, catalogue data resolved on read."""
 

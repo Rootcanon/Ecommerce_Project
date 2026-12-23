@@ -51,7 +51,7 @@ class Product(models.Model):
     def save(self, *args, **kwargs):
         """Auto-generates unique slug on creation. Same pattern as Blog_Project's Post."""
         if not self.pk:
-            base = slugify(self.title)
+            base = slugify(self.title) or "product"
             slug = base
             counter = 1
             while Product.objects.filter(slug=slug).exists():
