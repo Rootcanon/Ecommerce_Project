@@ -17,10 +17,7 @@ class Cart:
 
     def __init__(self, request):
         self.session = request.session
-        cart = self.session.get(self.SESSION_KEY)
-        if not cart:
-            cart = self.session[self.SESSION_KEY] = {}
-        self.cart = cart
+        self.cart = dict(self.session.get(self.SESSION_KEY) or {})
 
     def add(self, product, quantity=1):
         """Add/increment, capped at stock. Returns the resulting quantity."""
@@ -101,12 +98,14 @@ class Cart:
         return sum((item["total"] for item in items), Decimal("0.00"))
 
     def get_item_count(self):
-        """Total units (three mugs = 3), not distinct rows."""
-        return sum(int(entry.get("quantity", 0)) for entry in self.cart.values())
+        """Total units of available products (three mugs = 3), not rows."""
+        items, _ = self.snapshot()
+        return sum(item["quantity"] for item in items)
 
     def save(self):
-        self.session.modified = True
+        self.session[self.SESSION_KEY] = self.cart
 
     def clear(self):
+        self.cart = {}
         self.session.pop(self.SESSION_KEY, None)
         self.session.modified = True

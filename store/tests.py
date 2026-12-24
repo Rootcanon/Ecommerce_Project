@@ -10,6 +10,7 @@ from django.db import IntegrityError, transaction
 from django.db.models.signals import post_save
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.contrib.sessions.models import Session
 
 from .models import Category, Order, OrderItem, Product, ProductImage
 from .cart import Cart
@@ -318,7 +319,7 @@ class CartTests(StoreTestBase):
         cart = self.make_cart()
 
         self.assertFalse(cart.set_quantity(9999, 2))
-        self.assertEqual(self.session["cart"], {})
+        self.assertNotIn("cart", self.session)
 
     def test_snapshot_resolves_products_in_pk_order(self):
         first = self.make_product("First", price="2.50")
@@ -388,6 +389,24 @@ class CartTests(StoreTestBase):
         }
 
         self.assertEqual(self.make_cart().get_item_count(), 5)
+
+    def test_reading_the_cart_does_not_write_to_the_session(self):
+        self.make_cart()
+        self.assertNotIn("cart", self.session)
+
+    def test_item_count_ignores_lines_that_are_not_for_sale(self):
+        live = self.make_product("Live")
+        hidden = self.make_product("Hidden", is_active=False)
+        gone = self.make_product("Gone")
+        gone_pk = gone.pk
+        gone.delete()
+        self.session["cart"] = {
+            str(live.pk): {"quantity": 2},
+            str(hidden.pk): {"quantity": 3},
+            str(gone_pk): {"quantity": 4},
+        }
+
+        self.assertEqual(self.make_cart().get_item_count(), 2)
 
     def test_total_price_ignores_invalid_lines(self):
         good = self.make_product("Good", price="3.00")
@@ -1146,3 +1165,43 @@ class OrderStatusTests(StoreTestBase):
         with self.captureOnCommitCallbacks(execute=True):
             self.post_checkout(self.client)
         self.assertEqual(Order.objects.get().state, "pending")
+
+
+class SessionHygieneTests(StoreTestBase):
+    """browsing must not create a session for a visitor with no cart."""
+
+    def test_browsing_creates_no_session(self):
+        product = self.make_product("Mug")
+        paths = (
+            reverse("store:product_list"),
+            product.get_absolute_url(),
+            reverse("store:category_products",
+                    kwargs={"slug": self.category.slug}),
+        )
+
+        for path in paths:
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn("sessionid", response.cookies)
+
+        self.assertEqual(Session.objects.count(), 0)
+
+    def test_adding_to_the_cart_creates_the_session(self):
+        product = self.make_product("Mug")
+
+        self.client.post(reverse("store:cart_detail"), {
+            "action": "add", "product_id": product.pk, "quantity": 1})
+
+        self.assertEqual(Session.objects.count(), 1)
+
+    def test_badge_ignores_lines_that_became_unavailable(self):
+        live = self.make_product("Live", stock=5)
+        hidden = self.make_product("Hidden", stock=5)
+        self.fill_cart(self.client, (live, 2), (hidden, 3))
+        hidden.is_active = False
+        hidden.save(update_fields=["is_active"])
+
+        response = self.client.get(reverse("store:product_list"))
+
+        self.assertContains(
+            response, '<span class="cart-count">2</span>', html=True)
