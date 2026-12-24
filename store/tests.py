@@ -1107,3 +1107,25 @@ class MoneyFilterTests(TestCase):
 
     def test_money_filter_leaves_unparsable_values_alone(self):
         self.assertEqual(money("abc"), "abc")
+
+
+class ConfirmationEmailTests(StoreTestBase):
+    """The confirmation email is a readable receipt, not indented code."""
+
+    @patch("store.views.send_mail")
+    def test_confirmation_email_is_a_readable_receipt(self, send_mail):
+        product = self.make_product("Mug", price="1234.50", stock=10)
+        self.fill_cart(self.client, (product, 1))
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.post_checkout(self.client)
+
+        order = Order.objects.get()
+        body = send_mail.call_args.kwargs["message"]
+        self.assertTrue(body.startswith("Thank you for your order!"))
+        self.assertTrue(all(line == line.lstrip()
+                        for line in body.splitlines()))
+        self.assertIn("Order Total: $1,234.50", body)
+        self.assertIn("- Mug x 1 @ $1,234.50", body)
+        self.assertIn(reverse("store:order_confirmation",
+                      kwargs={"token": order.token}), body)

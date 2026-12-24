@@ -1,0 +1,14 @@
+{% load money %}Thank you for your order!
+
+Order Number: {{ order.pk }}
+Order Total: {{ order.total|money }}
+
+Items Purchased:
+{% for item in items %}- {{ item.product_title }} x {{ item.quantity }} @ {{ item.unit_price|money }}
+{% endfor %}
+Shipping Address:
+{{ order.shipping_address }}
+
+View your receipt: {{ receipt_url }}
+
+We appreciate your business and hope you enjoy your purchase!

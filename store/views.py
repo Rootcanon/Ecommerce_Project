@@ -11,6 +11,8 @@ from decimal import Decimal
 from django.db import transaction, IntegrityError
 from django.db.models import F
 from django.utils import timezone
+from django.template.loader import render_to_string
+from django.urls import reverse
 
 from .cart import Cart
 from .forms import CheckoutForm, AddToCartForm, CartQuantityForm
@@ -270,7 +272,7 @@ class CheckoutView(View):
 
         total = sum((item["total"] for item in items), Decimal("0.00"))
 
-        order_lines = []
+        order_items = []
 
         try:
             with transaction.atomic():
@@ -287,7 +289,7 @@ class CheckoutView(View):
                     product = item["product"]
                     quantity = item["quantity"]
 
-                    OrderItem.objects.create(
+                    order_item = OrderItem.objects.create(
                         order=order,
                         product=product,
                         product_title=product.title,
@@ -300,25 +302,18 @@ class CheckoutView(View):
                     if rows != 1:
                         raise InsufficientStock(product.title)
 
-                    order_lines.append(
-                        f"- {product.title} x {quantity} @ {product.price}$")
+                    order_items.append(order_item)
+
+                receipt_url = request.build_absolute_uri(
+                    reverse("store:order_confirmation",
+                            kwargs={"token": order.token}))
 
                 def send_confirmation():
-                    items_text = "\n".join(order_lines)
-                    message = f"""
-                        Thank you for your order!
-
-                        Order Number: {order.pk}
-                        Order Total: {order.total}$
-
-                        Items Purchased:
-                            {items_text}
-
-                        Shipping Address:
-                            {order.shipping_address}
-
-                        We appreciate your business and hope you enjoy your purchase!
-                        """
+                    message = render_to_string(
+                        "store/order_confirmation_email.txt",
+                        {"order": order, "items": order_items,
+                         "receipt_url": receipt_url},
+                    )
                     try:
                         send_mail(
                             subject="Your order confirmation from My Store",
