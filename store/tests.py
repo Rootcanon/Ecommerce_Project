@@ -260,6 +260,25 @@ class CatalogueTests(StoreTestBase):
         response = self.client.get(product.get_absolute_url())
         self.assertEqual(response.status_code, 404)
 
+    def test_description_newlines_become_line_breaks(self):
+        product = self.make_product("Mug")
+        product.description = "First line\nSecond line"
+        product.save(update_fields=["description"])
+
+        response = self.client.get(product.get_absolute_url())
+
+        self.assertContains(response, "First line<br>Second line")
+
+    def test_description_html_is_escaped(self):
+        product = self.make_product("Mug")
+        product.description = "<b>bold</b>\nsecond"
+        product.save(update_fields=["description"])
+
+        response = self.client.get(product.get_absolute_url())
+
+        self.assertContains(response, "&lt;b&gt;bold&lt;/b&gt;<br>second")
+        self.assertNotContains(response, "<b>bold</b>")
+
 
 class ProductImageTests(StoreTestBase):
     """primary_image() prefers the flagged image, else falls back."""
