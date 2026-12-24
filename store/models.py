@@ -122,16 +122,16 @@ class Order(models.Model):
         CARD = "card", "Card (test stub)"
 
     class Status(models.TextChoices):
-        PENDING = "p", "Pending"
-        PAID = "P", "Paid"
-        SHIPPED = "S", "Shipped"
-        CANCEL = "C", "Cancelled"
+        PENDING = "pending", "Pending"
+        PAID = "paid", "Paid"
+        SHIPPED = "shipped", "Shipped"
+        CANCELLED = "cancelled", "Cancelled"
 
     user = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True)
     email = models.EmailField(max_length=254)
     state = models.CharField(
-        choices=Status, default=Status.PENDING, max_length=2)
+        choices=Status, default=Status.PENDING, max_length=9)
     created_at = models.DateTimeField(auto_now_add=True)
     total = models.DecimalField(max_digits=10, decimal_places=2)
     shipping_address = models.TextField()

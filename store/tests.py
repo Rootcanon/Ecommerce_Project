@@ -1129,3 +1129,20 @@ class ConfirmationEmailTests(StoreTestBase):
         self.assertIn("- Mug x 1 @ $1,234.50", body)
         self.assertIn(reverse("store:order_confirmation",
                       kwargs={"token": order.token}), body)
+
+
+class OrderStatusTests(StoreTestBase):
+    """Status codes are words, not single letters that differ by case."""
+
+    def test_status_values_are_lowercase_words(self):
+        self.assertEqual(
+            [value for value, _ in Order.Status.choices],
+            ["pending", "paid", "shipped", "cancelled"])
+
+    @patch("store.views.send_mail")
+    def test_new_order_defaults_to_pending(self, send_mail):
+        product = self.make_product("Mug")
+        self.fill_cart(self.client, (product, 1))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.post_checkout(self.client)
+        self.assertEqual(Order.objects.get().state, "pending")
